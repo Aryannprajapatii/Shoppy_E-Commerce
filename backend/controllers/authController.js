@@ -25,7 +25,7 @@ const loginUser = async (req, res) => {
     const { email, password } = req.body;
 
     try {
-        const existUser = await User.findOne({ email });
+        const existUser = await User.findOne({email });
         if (existUser) {
             const isMatch = await bcrypt.compare(password, existUser.password);
             if (isMatch) {
@@ -46,35 +46,33 @@ const loginUser = async (req, res) => {
 const updateUser = async (req, res) => {
     const { email, password, newName, newPassword } = req.body;
     try {
-        const existUser =await User.findOne({ email });
+        const existUser = await User.findOne({ email });
         if (existUser) {
             const isMatch = await bcrypt.compare(password, existUser.password);
             if (isMatch) {
-                const updates={};
+                const updates = {};
                 if (newName) {
-                    updates.name=newName;
-                    // User.updateOne({ email }, { $set: { name: newName } });
-                    // res.status(200).json({ message: "your name updated succefully" });
+                    updates.name = newName;
+
                 }
-                //  else {
-                //     res.status(200).json({ message: "user not want to update name" });
-                // }
+
                 if (newPassword) {
                     const salt = await bcrypt.genSalt(10);
-                    const newHashPassword = await bcrypt.hash(newPassword,salt);
-                    updates.password=newHashPassword;
-                    // User.updateOne({ email }, { $set: { hashPassword: newHashPassword } });
-                    // res.status(200).json({ message: "your password update succegully" });
-                } 
-                // else {
-                //     res.status(200).json({ message: "user not want to update password" });
-                // }
+                    const newHashPassword = await bcrypt.hash(newPassword, salt);
+                    updates.password = newHashPassword;
 
-                if(Object.keys(updates).length === 0){
-                    return res.status(400).json({message:"Update karne ke liye koi data nhi hai"});
                 }
-                await User.updateOne({email},{$set:updates});
-                return res.status(200).json({message:"User detail update succesfully!"});
+
+                // Agar user ne newName aur newPassword dono nahi bheje,
+                //  to updates {} rahega. User.updateOne({ email }, { $set: {} })
+                //  technically crash nahi karega,
+                //  lekin user ko "User detail update succesfully!" mil jayega jabki kuch bhi update nahi hua.
+                //  Isliye Object.keys(updates).length === 0 pe 400 return karna better hai.
+                if (Object.keys(updates).length === 0) {
+                    return res.status(400).json({ message: "Update karne ke liye koi data nhi hai" });
+                }
+                await User.updateOne({ email }, { $set: updates });
+                return res.status(200).json({ message: "User detail update succesfully!" });
             } else {
                 return res.status(401).json({ message: "password is incorrect" });
             }
@@ -104,5 +102,5 @@ const updateUser = async (req, res) => {
 
 // }
 
-module.exports = { registerUser, loginUser,updateUser };
+module.exports = { registerUser, loginUser, updateUser };
 
