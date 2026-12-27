@@ -1,45 +1,91 @@
-const User=require("../model/user.js");
-const bcrypt=require("bcryptjs");
+const User = require("../model/user.js");
+const bcrypt = require("bcryptjs");
 
- const registerUser=async(req,res)=>{
-    const {name ,email, password}=req.body;
-    try{
-        const existUser=await User.findOne({email});
-        if(existUser){
-            return res.status(400).json({message:"user already register hai!!"});
+const registerUser = async (req, res) => {
+    const { name, email, password } = req.body;
+    try {
+        const existUser = await User.findOne({ email });
+        if (existUser) {
+            return res.status(400).json({ message: "user already register hai!!" });
         }
-         
-        //  hash password
-        const salt=await bcrypt.genSalt(10);//making salt
-        const hashPassword= await bcrypt.hash(password,salt);
-        const newUser=await User.create({name,email,password:hashPassword });
 
-        res.status(200).json({message:"User Register Ho gya succesgully!!"});
+        //  hash password
+        const salt = await bcrypt.genSalt(10);//making salt
+        const hashPassword = await bcrypt.hash(password, salt);
+        const newUser = await User.create({ name, email, password: hashPassword });
+
+        res.status(200).json({ message: "User Register Ho gya succesgully!!" });
     }
-    catch(err){
-        res.status(500).json({message:"server error"});
+    catch (err) {
+        res.status(500).json({ message: "server error" });
     }
 
 }
- const loginUser=async(req,res)=>{
-    const {email, password}=req.body;
-     
-    try{
-        const existUser=await User.findOne({email});
-         if(existUser){
-            const isMatch=await bcrypt.compare(password,existUser.password);
-            if(isMatch){
-                return res.status(200).json({message:`Welcome again ${existUser.name} to Shoppy`});
-            }else{
-                return res.status(401).json({message:"password is incorrect"});
+const loginUser = async (req, res) => {
+    const { email, password } = req.body;
+
+    try {
+        const existUser = await User.findOne({ email });
+        if (existUser) {
+            const isMatch = await bcrypt.compare(password, existUser.password);
+            if (isMatch) {
+                return res.status(200).json({ message: `Welcome again ${existUser.name} to Shoppy` });
+            } else {
+                return res.status(401).json({ message: "password is incorrect" });
             }
-        }else{
-            return res.status(404).json({message:`User Not Found with this mail: ${email}`});
+        } else {
+            return res.status(404).json({ message: `User Not Found with this mail: ${email}` });
         }
     }
-    catch(err){
-        res.status(500).json({message:"database se connection nhi ho pa rha hai!!"});
+    catch (err) {
+        res.status(500).json({ message: "database se connection nhi ho pa rha hai!!" });
     }
+}
+
+// update there name or password
+const updateUser = async (req, res) => {
+    const { email, password, newName, newPassword } = req.body;
+    try {
+        const existUser =await User.findOne({ email });
+        if (existUser) {
+            const isMatch = await bcrypt.compare(password, existUser.password);
+            if (isMatch) {
+                const updates={};
+                if (newName) {
+                    updates.name=newName;
+                    // User.updateOne({ email }, { $set: { name: newName } });
+                    // res.status(200).json({ message: "your name updated succefully" });
+                }
+                //  else {
+                //     res.status(200).json({ message: "user not want to update name" });
+                // }
+                if (newPassword) {
+                    const salt = await bcrypt.genSalt(10);
+                    const newHashPassword = await bcrypt.hash(newPassword,salt);
+                    updates.password=newHashPassword;
+                    // User.updateOne({ email }, { $set: { hashPassword: newHashPassword } });
+                    // res.status(200).json({ message: "your password update succegully" });
+                } 
+                // else {
+                //     res.status(200).json({ message: "user not want to update password" });
+                // }
+
+                if(Object.keys(updates).length === 0){
+                    return res.status(400).json({message:"Update karne ke liye koi data nhi hai"});
+                }
+                await User.updateOne({email},{$set:updates});
+                return res.status(200).json({message:"User detail update succesfully!"});
+            } else {
+                return res.status(401).json({ message: "password is incorrect" });
+            }
+        } else {
+            return res.status(404).json({ message: `User Not Found with this mail: ${email}` });
+        }
+    } catch (err) {
+        console.log(err);
+        res.status(500).json({ message: "database se connection nhi ho pa rha hai!!" });
+    }
+
 }
 
 // Jab tum bcrypt.compare(enteredPassword, storedHash) chalate ho,
@@ -55,9 +101,8 @@ const bcrypt=require("bcryptjs");
 
 
 //   logoutUser=()=>{
-    
+
 // }
 
-module.exports={registerUser,loginUser};
+module.exports = { registerUser, loginUser,updateUser };
 
- 
