@@ -1,5 +1,6 @@
 const User = require("../model/user.js");
 const bcrypt = require("bcryptjs");
+const jwt=require("jsonwebtoken");
 
 const registerUser = async (req, res) => {
     const { name, email, password } = req.body;
@@ -12,11 +13,24 @@ const registerUser = async (req, res) => {
         //  hash password
         const salt = await bcrypt.genSalt(10);//making salt
         const hashPassword = await bcrypt.hash(password, salt);
-        const newUser = await User.create({ name, email, password: hashPassword });
-
-        res.status(200).json({ message: "User Register Ho gya succesgully!!" });
+        const newUser=await User.create({ name, email, password: hashPassword });
+        
+        const token=jwt.sign(
+            {id:newUser._id},
+            process.env.JWT_SECRET,
+            {expiresIn:"1d"}
+        )
+        res.status(201).json({ 
+            message: "User Register Ho gya succesgully!!" ,
+            id:newUser._id,
+            name:newUser.name,
+            role:newUser.role,
+            email:newUser.email,
+            token:token
+        });
     }
     catch (err) {
+        console.log(err);
         res.status(500).json({ message: "server error" });
     }
 
@@ -62,12 +76,6 @@ const updateUser = async (req, res) => {
                     updates.password = newHashPassword;
 
                 }
-
-                // Agar user ne newName aur newPassword dono nahi bheje,
-                //  to updates {} rahega. User.updateOne({ email }, { $set: {} })
-                //  technically crash nahi karega,
-                //  lekin user ko "User detail update succesfully!" mil jayega jabki kuch bhi update nahi hua.
-                //  Isliye Object.keys(updates).length === 0 pe 400 return karna better hai.
                 if (Object.keys(updates).length === 0) {
                     return res.status(400).json({ message: "Update karne ke liye koi data nhi hai" });
                 }
@@ -113,22 +121,6 @@ const getUser=async(req,res)=>{
     }
      
 }
-
-// Jab tum bcrypt.compare(enteredPassword, storedHash) chalate ho,
-//  to wo storedHash mein se purani salt nikaalta hai,
-//  enteredPassword ko usi salt se hash karta hai,
-//  aur dono ko compare karta hai.
-
-// await ke bina bcrypt.compare(...) ek Promise object return karta hai.
-
-// JavaScript mein har Promise truthy hota hai—chahe password galat hi kyun na ho.
-
-// Isliye if (bcrypt.compare(...)) hamesha true chalega aur wrong password pe bhi 200 Welcome bhej dega.
-
-
-//   logoutUser=()=>{
-
-// }
 
 module.exports = { registerUser, loginUser, updateUser, getUser};
 
