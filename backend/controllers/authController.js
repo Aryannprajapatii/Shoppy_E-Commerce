@@ -86,6 +86,34 @@ const updateUser = async (req, res) => {
 
 }
 
+
+const getUser=async(req,res)=>{
+    const {email,password}=req.body;
+    try{
+        const existUser=await User.findOne({email});
+        if(existUser){
+            const isMatch=await bcrypt.compare(password,existUser.password);
+            if(isMatch){
+                return res.status(200).json({
+                    message:"User data fetch Succesfully",
+                    id:existUser._id,
+                    name:existUser.name,
+                    role:existUser.role,
+                    email:existUser.email
+                })
+            }else{
+                return res.status(500).json({message:"password is incorrect"});
+            }
+        }else{
+            return res.status(404).json({message:"user not exist with this email"});
+        }
+    }catch(err){
+        console.log(err);
+        res.status(500).json({message:"data not fecth"});
+    }
+     
+}
+
 // Jab tum bcrypt.compare(enteredPassword, storedHash) chalate ho,
 //  to wo storedHash mein se purani salt nikaalta hai,
 //  enteredPassword ko usi salt se hash karta hai,
@@ -102,5 +130,5 @@ const updateUser = async (req, res) => {
 
 // }
 
-module.exports = { registerUser, loginUser, updateUser };
+module.exports = { registerUser, loginUser, updateUser, getUser};
 
