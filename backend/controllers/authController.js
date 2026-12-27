@@ -1,6 +1,6 @@
 const User = require("../model/user.js");
 const bcrypt = require("bcryptjs");
-const jwt=require("jsonwebtoken");
+const jwt = require("jsonwebtoken");
 
 const registerUser = async (req, res) => {
     const { name, email, password } = req.body;
@@ -13,20 +13,20 @@ const registerUser = async (req, res) => {
         //  hash password
         const salt = await bcrypt.genSalt(10);//making salt
         const hashPassword = await bcrypt.hash(password, salt);
-        const newUser=await User.create({ name, email, password: hashPassword });
-        
-        const token=jwt.sign(
-            {id:newUser._id},
+        const newUser = await User.create({ name, email, password: hashPassword });
+
+        const token = jwt.sign(
+            { id: newUser._id },
             process.env.JWT_SECRET,
-            {expiresIn:"1d"}
+            { expiresIn: "1d" }
         )
-        res.status(201).json({ 
-            message: "User Register Ho gya succesgully!!" ,
-            id:newUser._id,
-            name:newUser.name,
-            role:newUser.role,
-            email:newUser.email,
-            token:token
+        res.status(201).json({
+            message: "User Register Ho gya succesgully!!",
+            id: newUser._id,
+            name: newUser.name,
+            role: newUser.role,
+            email: newUser.email,
+            token: token
         });
     }
     catch (err) {
@@ -39,7 +39,7 @@ const loginUser = async (req, res) => {
     const { email, password } = req.body;
 
     try {
-        const existUser = await User.findOne({email });
+        const existUser = await User.findOne({ email });
         if (existUser) {
             const isMatch = await bcrypt.compare(password, existUser.password);
             if (isMatch) {
@@ -95,32 +95,61 @@ const updateUser = async (req, res) => {
 }
 
 
-const getUser=async(req,res)=>{
-    const {email,password}=req.body;
-    try{
-        const existUser=await User.findOne({email});
-        if(existUser){
-            const isMatch=await bcrypt.compare(password,existUser.password);
-            if(isMatch){
-                return res.status(200).json({
-                    message:"User data fetch Succesfully",
-                    id:existUser._id,
-                    name:existUser.name,
-                    role:existUser.role,
-                    email:existUser.email
+const getUser = async (req, res) => {
+    const token = req.headers.authorization?.split(" ")[1];
+    try {
+        if (token) {
+            const decode = jwt.verify(token, process.env.JWT_SECRET);
+            console.log(decode);
+            const user = await User.findById(decode.id);
+
+            // Agar user DB se delete ho chuka hai ya token mein galat ID hai,
+            //  to user null hoga.
+            if (user) {
+                res.status(200).json({
+                    message: "User data fetch Succesfully",
+                    id: user._id,
+                    name: user.name,
+                    role: user.role,
+                    email: user.email
                 })
-            }else{
-                return res.status(500).json({message:"password is incorrect"});
+            } else {
+                res.status(404).json({ message: "User not found in database" });
             }
-        }else{
-            return res.status(404).json({message:"user not exist with this email"});
+        } else {
+            res.status(401).json({ message: "token not found" });
         }
-    }catch(err){
-        console.log(err);
-        res.status(500).json({message:"data not fecth"});
+    } catch (err) {
+        return res.status(401).json({ message: "Invalid or expired token" });
     }
-     
+
+
+    
+    // const {email,password}=req.body;
+    // try{
+    //     const existUser=await User.findOne({email});
+    //     if(existUser){
+    //         const isMatch=await bcrypt.compare(password,existUser.password);
+    //         if(isMatch){
+    //             return res.status(200).json({
+    //                 message:"User data fetch Succesfully",
+    //                 id:existUser._id,
+    //                 name:existUser.name,
+    //                 role:existUser.role,
+    //                 email:existUser.email
+    //             })
+    //         }else{
+    //             return res.status(500).json({message:"password is incorrect"});
+    //         }
+    //     }else{
+    //         return res.status(404).json({message:"user not exist with this email"});
+    //     }
+    // }catch(err){
+    //     console.log(err);
+    //     res.status(500).json({message:"data not fecth"});
+    // }
+
 }
 
-module.exports = { registerUser, loginUser, updateUser, getUser};
+module.exports = { registerUser, loginUser, updateUser, getUser };
 
