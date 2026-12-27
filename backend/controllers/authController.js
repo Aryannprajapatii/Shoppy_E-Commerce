@@ -15,18 +15,36 @@ const registerUser = async (req, res) => {
         const hashPassword = await bcrypt.hash(password, salt);
         const newUser = await User.create({ name, email, password: hashPassword });
 
-        const token = jwt.sign(
+        // const token = jwt.sign(
+        //     { id: newUser._id },
+        //     process.env.JWT_SECRET,
+        //     { expiresIn: "1d" }
+        // )
+
+        const accessToken = jwt.sign(
             { id: newUser._id },
             process.env.JWT_SECRET,
-            { expiresIn: "1d" }
+            { expiresIn: "15m" }
         )
+        const refreshToken = jwt.sign(
+            { id: newUser._id },
+            process.env.JWT_SECRET,
+            { expiresIn: "7d" }
+        )
+
+        res.cookie("refreshToken", refreshToken,{
+            httpOnly:true,//client side js kabhi bhi cookie ka data read nhi kar pati
+            secure:true,
+            sameSite:"strict",
+            maxAge:7*24*60*60*1000
+        })
         res.status(201).json({
             message: "User Register Ho gya succesgully!!",
             id: newUser._id,
             name: newUser.name,
             role: newUser.role,
             email: newUser.email,
-            token: token
+            accessToken: accessToken//store in memory isliye res ki body mein bhejna imp hai
         });
     }
     catch (err) {
@@ -168,5 +186,38 @@ const getUser = async (req, res) => {
     }
 }
 
-module.exports = { registerUser, loginUser, updateUser, getUser };
+
+// agar access token axpire ho jaye to new access token ke liye
+const refreshToken=async(req,res)=>{
+    const refreshToken=req.cookies.refreshToken;
+    if(!refreshToken){
+        res.status(401).json({message:"refresh token not found"});
+    }
+    const decode=jwt.verify(refreshToken,process.env.JWT_SECRET);
+
+    const accessToken = jwt.sign(
+            { id: decode._id },
+            process.env.JWT_SECRET,
+            { expiresIn: "15m" }
+        )
+    
+    const newRefreshToken = jwt.sign(
+            { id: decode._id },
+            process.env.JWT_SECRET,
+            { expiresIn: "7d" }
+        )
+
+        res.cookie("refreshToken", newRefreshToken,{
+            httpOnly:true,//client side js kabhi bhi cookie ka data read nhi kar pati
+            secure:true,
+            sameSite:"strict",
+            maxAge:7*24*60*60*1000
+        })
+    return res.status(200).json({
+        message:"Access token refresh/ genrate succesfully!",
+        accessToken:accessToken
+    });
+}
+
+module.exports = { registerUser, loginUser, updateUser, getUser,refreshToken };
 
