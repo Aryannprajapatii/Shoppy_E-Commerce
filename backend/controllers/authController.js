@@ -1,6 +1,8 @@
-const User = require("../model/user.js");
+ const User = require("../model/user.js");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const Session=require("../model/session.js");
+const crypto=require("crypto");
 
 const registerUser = async (req, res) => {
     const { name, email, password } = req.body;
@@ -21,15 +23,30 @@ const registerUser = async (req, res) => {
         //     { expiresIn: "1d" }
         // )
 
-        const accessToken = jwt.sign(
-            { id: newUser._id },
-            process.env.JWT_SECRET,
-            { expiresIn: "15m" }
-        )
+         
         const refreshToken = jwt.sign(
             { id: newUser._id },
             process.env.JWT_SECRET,
             { expiresIn: "7d" }
+        )
+
+        // const refreshTokenHash=await bcrypt.hash(refreshToken,salt);
+        const refreshTokenHash= await crypto.createHash("sha256").update(refreshToken).digest("hex");
+
+        const session=await Session.create({
+            user:newUser._id,
+            refreshTokenHash,
+            ip:req.ip,
+            userAgent:req.headers["user-agent"]
+        })
+
+        const accessToken = jwt.sign(
+            { 
+                id: newUser._id ,
+                sessionId:session._id
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: "15m" }
         )
 
         res.cookie("refreshToken", refreshToken,{
@@ -38,6 +55,9 @@ const registerUser = async (req, res) => {
             sameSite:"strict",
             maxAge:7*24*60*60*1000
         })
+
+         
+
         res.status(201).json({
             message: "User Register Ho gya succesgully!!",
             id: newUser._id,
@@ -68,11 +88,45 @@ const loginUser = async (req, res) => {
             return res.status(401).json({ message: "password is incorrect" });
         }
 
-        const token = jwt.sign(
+        // const token = jwt.sign(
+        //     { id: existUser._id },
+        //     process.env.JWT_SECRET,
+        //     { expiresIn: "1d" }
+        // )
+
+        const refreshToken = jwt.sign(
             { id: existUser._id },
             process.env.JWT_SECRET,
-            { expiresIn: "1d" }
+            { expiresIn: "7d" }
         )
+        // const salt = await bcrypt.genSalt(10);
+        // const refreshTokenHash=await bcrypt.hash(refreshToken,salt);
+
+        const refreshTokenHash= await crypto.createHash("sha256").update(refreshToken).digest("hex");
+
+
+        const session=await Session.create({
+            user:existUser._id,
+            refreshTokenHash,
+            ip:req.ip,
+            userAgent:req.headers["user-agent"]
+        })
+        
+        const accessToken = jwt.sign(
+            { 
+                id: existUser._id ,
+                sessionId:session._id
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: "15m" }
+        )
+        res.cookie("refreshToken", refreshToken,{
+            httpOnly:true,//client side js kabhi bhi cookie ka data read nhi kar pati
+            secure:true,
+            sameSite:"strict",
+            maxAge:7*24*60*60*1000
+        })
+
         return res.status(201).json({
             message: `Welcome again ${existUser.name} to Shoppy`,
             user: {
@@ -81,7 +135,7 @@ const loginUser = async (req, res) => {
                 role: existUser.role,
                 email: existUser.email,
             },
-            token: token
+            accessToken: accessToken
         });
 
     }
@@ -91,6 +145,54 @@ const loginUser = async (req, res) => {
     }
 }
 
+const logoutUser=async (req,res)=>{
+    const refreshToken=req.cookies.refreshToken;
+ 
+    if(!refreshToken){
+        return res.status(400).json({message:"refresh token not found"});
+    }
+
+    const refreshTokenHash= await crypto.createHash("sha256").update(refreshToken).digest("hex");
+ 
+    const session=await Session.findOne({
+        refreshTokenHash,
+        revokes:false,
+    })
+
+    if(!session){
+        return res.status(400).json({message:"Invalid refresh token"})
+    }
+
+    session.revokes=true;
+    await session.save();
+
+    res.clearCookie("refreshToken");
+
+     res.status(200).json({message:"logout ho gya!!"});
+
+}
+
+// const logoutUser = async (req, res) => {
+//   try {
+//     const token = req.cookies?.refreshToken;
+//     if (token) {
+//       const decoded = jwt.decode(token);
+//       if (decoded?.sessionId) {
+//         await Session.findByIdAndUpdate(decoded.sessionId, { revoked: true });
+//       }
+//     }
+
+//     res.clearCookie("refreshToken", {
+//       httpOnly: true,
+//       secure: process.env.NODE_ENV === "production",
+//       sameSite: "strict",
+//     });
+
+//     return res.status(200).json({ message: "Logged out successfully" });
+//   } catch (err) {
+//     return res.status(500).json({ message: "Logout failed" });
+//   }
+// };
 
 const updateUser = async (req, res) => {
     const token = req.headers.authorization?.split(" ")[1];
@@ -195,6 +297,16 @@ const refreshToken=async(req,res)=>{
     }
     const decode=jwt.verify(refreshToken,process.env.JWT_SECRET);
 
+    const refreshTokenHash=crypto.createHash("sha256").update(refreshToken).digest("hex");
+
+    const session=await Session.findOne({
+        refreshTokenHash,
+        revokes:false
+    })
+
+    if(!session){
+        return res.status(401).json({message:"invalid refresh token can not genrate new access token"});
+    }
     const accessToken = jwt.sign(
             { id: decode._id },
             process.env.JWT_SECRET,
@@ -206,6 +318,12 @@ const refreshToken=async(req,res)=>{
             process.env.JWT_SECRET,
             { expiresIn: "7d" }
         )
+
+    // update refresh token in session model
+
+    newRefreshTokenHash= crypto.createHash("sha256").update(newRefreshToken).digest("hex");
+    session.refreshTokenHash=newRefreshTokenHash;
+    await session.save();
 
         res.cookie("refreshToken", newRefreshToken,{
             httpOnly:true,//client side js kabhi bhi cookie ka data read nhi kar pati
@@ -219,5 +337,56 @@ const refreshToken=async(req,res)=>{
     });
 }
 
-module.exports = { registerUser, loginUser, updateUser, getUser,refreshToken };
+//  const logoutUser = async (req, res) => {
+// //   const cookieOptions = {
+// //     httpOnly: true,
+// //     secure: process.env.NODE_ENV === "production",
+// //     sameSite: "strict",
+// //   };
 
+//   try {
+//     const refreshToken = req.cookies?.refreshToken;
+//     if (!refreshToken) {
+//       res.clearCookie("refreshToken", cookieOptions);
+//       return res.status(200).json({ message: "Already logged out" });
+//     }
+
+//     let decoded;
+//     try {
+//       decoded = jwt.verify(refreshToken, process.env.JWT_SECRET);
+//     } catch {
+//       res.clearCookie("refreshToken", cookieOptions);
+//       return res.status(200).json({ message: "Logged out (token expired)" });
+//     }
+
+//     const activeSessions = await Session.find({
+//       user: decoded.id,
+//       revoked: false,
+//     });
+
+//     let matchedSession = null;
+//     for (const session of activeSessions) {
+//       if (await bcrypt.compare(refreshToken, session.refreshTokenHash)) {
+//         matchedSession = session;
+//         break;
+//       }
+//     }
+
+//     if (matchedSession) {
+//       matchedSession.revoked = true;
+//       await matchedSession.save();
+
+//       await User.findByIdAndUpdate(decoded.id, {
+//         $pull: { sessions: matchedSession._id },
+//       });
+//     }
+
+//     res.clearCookie("refreshToken", cookieOptions);
+//     return res.status(200).json({ message: "Logged out from this device" });
+//   } catch (err) {
+//     console.error("Logout error:", err);
+//     return res.status(500).json({ message: "server error" });
+//   }
+// };
+
+module.exports = { registerUser, loginUser, updateUser, getUser,refreshToken, logoutUser };  
